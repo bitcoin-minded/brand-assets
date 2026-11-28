@@ -39,7 +39,24 @@
       }
       return null;
     }
-    [['Logout', /^log ?out$/i], ['Account', /^(settings|account|my account)$/i]].forEach(function (pair) {
+    // Logout (owner 2026-11-28: our Logout led to «page not found»). Kajabi's sign-out is DELETE /logout (a probe:
+    // DELETE → 401 when signed out, GET/POST → 404), and these pages carry no Kajabi logout link to borrow. So we send
+    // that DELETE ourselves with the page's CSRF token, then go to the log-in page.
+    Array.prototype.forEach.call(scope.querySelectorAll('a'), function (a) {
+      if (a.textContent !== 'Logout' || a.__bmLogout) return;
+      a.__bmLogout = true;
+      a.setAttribute('href', '/login');
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var t = document.querySelector('meta[name="csrf-token"]');
+        var go = function () { location.href = '/login'; };
+        if (!window.fetch) return go();
+        fetch('/logout', { method: 'DELETE', credentials: 'same-origin', redirect: 'manual',
+          headers: { 'X-CSRF-Token': t ? t.getAttribute('content') : '', 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(go, go);
+      }, true);
+    });
+    [['Account', /^(settings|account|my account)$/i]].forEach(function (pair) {
       var ours = Array.prototype.filter.call(scope.querySelectorAll('a'), function (a) { return a.textContent === pair[0]; })[0];
       var theirs = kajabi(pair[1]);
       if (!ours || !theirs) return;
